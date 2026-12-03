@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from '@/hooks/use-toast';
 import { hhmm } from './AttendanceCorrectionDialog';
+import { closeReasonFor, isOverdueRequest, type CloseReason } from '@/lib/correctionRules';
 
 interface Props { siteArea?: string | null; reviewerUid: string; reviewerName: string; }
 
@@ -19,6 +20,7 @@ const offsetOf = (ts?: string | null) => {
   const s = o >= 0 ? '+' : '-';
   return `${s}${String(Math.floor(Math.abs(o) / 60)).padStart(2, '0')}:${String(Math.abs(o) % 60).padStart(2, '0')}`;
 };
+const todayYmd = () => { const x = new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 const nextDay = (d: string) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
 
 const AttendanceCorrectionManager: React.FC<Props> = ({ siteArea, reviewerUid, reviewerName }) => {
@@ -26,6 +28,8 @@ const AttendanceCorrectionManager: React.FC<Props> = ({ siteArea, reviewerUid, r
   const [status, setStatus] = useState('pending');
   const [edits, setEdits] = useState<Record<string, { in: string; out: string; comment: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // Existing attendance (non-overtime) for pending "susulan" requests, keyed `${uid}_${date}`
+  const [existing, setExisting] = useState<Record<string, { check_in_time: string | null; check_out_time: string | null }>>({});
 
   const load = async () => {
     let q = supabase.from('attendance_correction_requests' as any).select('*').order('created_at', { ascending: false }).limit(200);
@@ -37,6 +41,16 @@ const AttendanceCorrectionManager: React.FC<Props> = ({ siteArea, reviewerUid, r
     const e: any = {};
     list.forEach((r) => { e[r.id] = { in: r.requested_check_in || '', out: r.requested_check_out || '', comment: '' }; });
     setEdits(e);
+    const missing = list.filter((r) => r.status === 'pending' && r.request_kind === 'missing');
+    const found: Record<string, { check_in_time: string | null; check_out_time: string | null }> = {};
+    if (missing.length) {
+      const { data: recs } = await supabase.from('attendance_records').select('staff_uid, date, check_in_time, check_out_time')
+        .in('staff_uid', Array.from(new Set(missing.map((r) => r.staff_uid))))
+        .in('date', Array.from(new Set(missing.map((r) => r.request_date))))
+        .neq('attendance_type', 'overtime');
+      (recs || []).forEach((a: any) => { found[`${a.staff_uid}_${a.date}`] = a; });
+    }
+    setExisting(found);
   };
   useEffect(() => { load(); }, [status, siteArea]);
 
@@ -94,6 +108,29 @@ const AttendanceCorrectionManager: React.FC<Props> = ({ siteArea, reviewerUid, r
     } finally { setBusy(null); }
   };
 
+  // Close a request that no longer needs a review. It is kept as "Ditolak" with an
+  // automatic note (never deleted) so the employee still sees what happened to it.
+  const closeRequest = async (r: any, why: Exclude<CloseReason, null>) => {
+    const rec = existing[`${r.staff_uid}_${r.request_date}`];
+    const comment = why === 'already_recorded'
+      ? `Ditutup: absen tanggal ini sudah tercatat (in ${hhmm(rec?.check_in_time) || '—'} · out ${hhmm(rec?.check_out_time) || '—'}). Jika jamnya salah, ajukan ulang sebagai koreksi.`
+      : 'Ditutup: pengajuan sudah melewati batas bulan berjalan.';
+    if (!window.confirm(`Tutup pengajuan ${r.staff_name} tanggal ${r.request_date}?\n\n${comment}`)) return;
+    setBusy(r.id);
+    try {
+      const { error } = await supabase.from('attendance_correction_requests' as any).update({
+        status: 'rejected', reviewer_uid: reviewerUid, reviewer_name: reviewerName,
+        reviewer_comment: comment, reviewed_at: new Date().toISOString(),
+      }).eq('id', r.id).eq('status', 'pending');
+      if (error) throw error;
+      await notify(r, false, comment);
+      toast({ title: 'Pengajuan ditutup' });
+      load();
+    } catch (err: any) {
+      toast({ title: 'Gagal', description: err.message, variant: 'destructive' });
+    } finally { setBusy(null); }
+  };
+
   const setE = (id: string, k: 'in' | 'out' | 'comment', v: string) => setEdits((p) => ({ ...p, [id]: { ...p[id], [k]: v } }));
 
   return (
@@ -115,6 +152,9 @@ const AttendanceCorrectionManager: React.FC<Props> = ({ siteArea, reviewerUid, r
         {rows.map((r) => {
           const e = edits[r.id] || { in: '', out: '', comment: '' };
           const pending = r.status === 'pending';
+          const rec = existing[`${r.staff_uid}_${r.request_date}`];
+          const closeWhy = pending ? closeReasonFor(r, !!rec, todayYmd()) : null;
+          const waitDays = pending && isOverdueRequest(r.created_at, Date.now()) ? Math.floor((Date.now() - new Date(r.created_at).getTime()) / 86400000) : 0;
           return (
             <div key={r.id} className="p-3 rounded-lg border border-border space-y-2 text-sm">
               <div className="flex justify-between flex-wrap gap-2">
@@ -128,6 +168,13 @@ const AttendanceCorrectionManager: React.FC<Props> = ({ siteArea, reviewerUid, r
               </div>
               <p className="text-xs">Tercatat: in {hhmm(r.original_check_in) || '—'} · out {hhmm(r.original_check_out) || '—'}</p>
               <p className="text-xs">Alasan: {r.reason}</p>
+              {(waitDays > 0 || closeWhy) && (
+                <div className="flex flex-wrap gap-1">
+                  {waitDays > 0 && <Badge variant="outline" className="border-amber-500 text-amber-500">Menunggu {waitDays} hari</Badge>}
+                  {closeWhy === 'expired' && <Badge variant="destructive">Kedaluwarsa</Badge>}
+                  {closeWhy === 'already_recorded' && <Badge variant="destructive">Sudah ada absen: in {hhmm(rec?.check_in_time) || '—'} · out {hhmm(rec?.check_out_time) || '—'}</Badge>}
+                </div>
+              )}
               {pending ? (
                 <>
                   <div className="grid grid-cols-2 gap-2">
@@ -135,9 +182,10 @@ const AttendanceCorrectionManager: React.FC<Props> = ({ siteArea, reviewerUid, r
                     <Input type="time" value={e.out} onChange={(ev) => setE(r.id, 'out', ev.target.value)} />
                   </div>
                   <Textarea placeholder="Komentar admin (wajib)" value={e.comment} onChange={(ev) => setE(r.id, 'comment', ev.target.value)} />
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 flex-wrap">
                     <Button size="sm" disabled={busy === r.id} onClick={() => decide(r, true)}>Setujui & Ubah</Button>
                     <Button size="sm" variant="destructive" disabled={busy === r.id} onClick={() => decide(r, false)}>Tolak</Button>
+                    {closeWhy && <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => closeRequest(r, closeWhy)}>Tutup Pengajuan</Button>}
                   </div>
                 </>
               ) : (

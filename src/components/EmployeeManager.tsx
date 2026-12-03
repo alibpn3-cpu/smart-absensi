@@ -18,6 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
+import { matchesEmployeeSearch } from '@/lib/employeeSearch';
 
 interface StaffUser {
   id: string;
@@ -898,7 +899,7 @@ const EmployeeManager = () => {
 
   const toggleSelectAll = () => {
     const filteredEmployees = employees.filter(emp => {
-      const matchesSearch = emp.name.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = matchesEmployeeSearch(emp, searchTerm);
       const matchesWorkArea = workAreaFilter === 'all' || emp.work_area === workAreaFilter;
       const matchesType = typeFilter === 'all' || (emp.employee_type || 'staff') === typeFilter;
       return matchesSearch && matchesWorkArea && matchesType;
@@ -1801,12 +1802,12 @@ const EmployeeManager = () => {
             {/* Search by Name */}
             <div className="flex-1">
               <Label htmlFor="search-name" className="text-sm mb-2 block">
-                Cari Nama Employee
+                Cari Nama / UID Employee
               </Label>
               <Input
                 id="search-name"
                 type="text"
-                placeholder="Ketik nama employee..."
+                placeholder="Ketik nama atau UID employee..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -1857,7 +1858,7 @@ const EmployeeManager = () => {
                 <Checkbox
                   id="select-all"
                   checked={selectedEmployees.size > 0 && selectedEmployees.size === employees.filter(emp => {
-                    const matchesSearch = emp.name.toLowerCase().includes(searchTerm.toLowerCase());
+                    const matchesSearch = matchesEmployeeSearch(emp, searchTerm);
                     const matchesWorkArea = workAreaFilter === 'all' || emp.work_area === workAreaFilter;
                     const matchesType = typeFilter === 'all' || (emp.employee_type || 'staff') === typeFilter;
                     return matchesSearch && matchesWorkArea && matchesType;
@@ -1874,7 +1875,7 @@ const EmployeeManager = () => {
                 <span>
                   Total Employee: <strong className="text-foreground">
                     {employees.filter(emp => {
-                      const matchesSearch = emp.name.toLowerCase().includes(searchTerm.toLowerCase());
+                      const matchesSearch = matchesEmployeeSearch(emp, searchTerm);
                       const matchesWorkArea = workAreaFilter === 'all' || emp.work_area === workAreaFilter;
                       const matchesType = typeFilter === 'all' || (emp.employee_type || 'staff') === typeFilter;
                       return matchesSearch && matchesWorkArea && matchesType;
@@ -1949,7 +1950,7 @@ const EmployeeManager = () => {
           </div>
         ) : (() => {
           const filteredEmployees = employees.filter(emp => {
-            const matchesSearch = emp.name.toLowerCase().includes(searchTerm.toLowerCase());
+            const matchesSearch = matchesEmployeeSearch(emp, searchTerm);
             const matchesWorkArea = workAreaFilter === 'all' || emp.work_area === workAreaFilter;
             const matchesType = typeFilter === 'all' || (emp.employee_type || 'staff') === typeFilter;
             return matchesSearch && matchesWorkArea && matchesType;

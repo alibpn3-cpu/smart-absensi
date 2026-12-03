@@ -23,3 +23,6 @@ verify_jwt = false
 
 [functions.remind-clock-in]
 verify_jwt = false
+
+[functions.remind-pending-corrections]
+verify_jwt = false

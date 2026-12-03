@@ -38,7 +38,57 @@
 </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot-screen" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,sans-serif;background:#0b1220;color:#e5e7eb;">
+        <p id="boot-text" style="margin:0;font-size:15px;">Memuat Digital Presensi…</p>
+        <div id="boot-actions" style="display:none;gap:8px;flex-wrap:wrap;justify-content:center;">
+          <button type="button" onclick="location.reload()" style="padding:10px 18px;border-radius:8px;border:0;background:#3b82f6;color:#fff;font-size:14px;">Muat Ulang</button>
+          <button type="button" onclick="window.__dpRepair()" style="padding:10px 18px;border-radius:8px;border:1px solid #475569;background:transparent;color:#e5e7eb;font-size:14px;">Perbaiki &amp; Muat Ulang</button>
+        </div>
+      </div>
+    </div>
+    <script>
+      // Boot guard: never leave a blank white page when the app files fail to load.
+      // Login data (localStorage) is never touched here.
+      (function () {
+        var KEY = 'dp_boot_recover';
+        function wipeAndReload() {
+          var jobs = [];
+          try {
+            if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+            if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          } catch (e) {}
+          Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+        }
+        function showFail(msg) {
+          var t = document.getElementById('boot-text'), a = document.getElementById('boot-actions');
+          if (!t || !a) return;
+          t.textContent = msg;
+          a.style.display = 'flex';
+        }
+        // Offline: keep the saved copy of the app (needed for offline clock in/out), only tell the user.
+        function recover() {
+          if (navigator.onLine === false) { showFail('Tidak ada koneksi internet. Periksa jaringan lalu muat ulang.'); return; }
+          var tried = false;
+          try { tried = !!sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, '1'); } catch (e) {}
+          if (tried) { showFail('Aplikasi gagal dimuat. Periksa jaringan lalu muat ulang.'); return; }
+          wipeAndReload();
+        }
+        window.__dpRepair = wipeAndReload;
+        window.addEventListener('error', function (e) {
+          var el = e && e.target;
+          if (window.__dpBooted || !el || el.tagName !== 'SCRIPT' || !el.src) return;
+          if (el.src.indexOf(location.origin) === 0) recover();
+        }, true);
+        window.addEventListener('vite:preloadError', function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          recover();
+        });
+        setTimeout(function () {
+          if (!window.__dpBooted) showFail('Aplikasi lama dimuat. Jaringan mungkin lambat — tunggu sebentar atau muat ulang.');
+        }, 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
 
   </body>
