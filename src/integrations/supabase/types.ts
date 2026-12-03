@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "13.0.4"
   }
   public: {
     Tables: {
@@ -23,6 +23,7 @@ export type Database = {
           is_active: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_order: number
@@ -48,6 +49,7 @@ export type Database = {
           password_hash: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -72,6 +74,7 @@ export type Database = {
           target_name: string
           target_type: string
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           admin_username: string
@@ -108,6 +111,7 @@ export type Database = {
           updated_at: string
           work_area: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -149,6 +153,7 @@ export type Database = {
           setting_value: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -190,6 +195,7 @@ export type Database = {
           updated_at: string
           work_area: string | null
         }
+        ComputedFields: never
         Insert: {
           attendance_record_id?: string | null
           created_at?: string
@@ -294,6 +300,7 @@ export type Database = {
           updated_at: string
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           attendance_type?: string | null
           check_in_time?: string | null
@@ -427,6 +434,7 @@ export type Database = {
           nama: string
           tanggal: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -465,6 +473,7 @@ export type Database = {
           updated_at: string
           work_area: string | null
         }
+        ComputedFields: never
         Insert: {
           calculation_method?: string | null
           check_in_time?: string | null
@@ -525,6 +534,7 @@ export type Database = {
           user_notes: string | null
           work_areas_data: Json | null
         }
+        ComputedFields: never
         Insert: {
           console_logs?: string[] | null
           created_at?: string | null
@@ -579,6 +589,7 @@ export type Database = {
           tolerance_meters: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           center_lat?: number | null
           center_lng?: number | null
@@ -617,6 +628,7 @@ export type Database = {
           used_days: number
           year: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -648,7 +660,7 @@ export type Database = {
           hcga_status: string | null
           id: string
           join_date: string | null
-          leave_dates: Json
+          leave_dates: NonNullable<Json>
           leave_year: number
           other_decisions: string | null
           position: string | null
@@ -665,6 +677,7 @@ export type Database = {
           supervisor_uid: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           days_requested: number
@@ -675,7 +688,7 @@ export type Database = {
           hcga_status?: string | null
           id?: string
           join_date?: string | null
-          leave_dates: Json
+          leave_dates: NonNullable<Json>
           leave_year: number
           other_decisions?: string | null
           position?: string | null
@@ -702,7 +715,7 @@ export type Database = {
           hcga_status?: string | null
           id?: string
           join_date?: string | null
-          leave_dates?: Json
+          leave_dates?: NonNullable<Json>
           leave_year?: number
           other_decisions?: string | null
           position?: string | null
@@ -735,6 +748,7 @@ export type Database = {
           updated_at: string | null
           year: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           display_order?: number | null
@@ -775,6 +789,7 @@ export type Database = {
           title: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -812,6 +827,7 @@ export type Database = {
           toolbox_photo_url: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           checklist_date?: string
           created_at?: string
@@ -864,6 +880,7 @@ export type Database = {
           supervisor_uid: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           department?: string | null
@@ -928,6 +945,7 @@ export type Database = {
           updated_at: string
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -983,6 +1001,7 @@ export type Database = {
           updated_at: string
           work_area: string
         }
+        ComputedFields: never
         Insert: {
           company_id?: number | null
           created_at?: string
@@ -1056,6 +1075,7 @@ export type Database = {
           updated_at: string
           work_area: string
         }
+        ComputedFields: never
         Insert: {
           clock_in_time?: string
           clock_out_time?: string
