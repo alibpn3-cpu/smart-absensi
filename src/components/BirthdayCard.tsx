@@ -6,6 +6,7 @@ import { isHiddenForCurrentUser } from '@/utils/areaVisibility';
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from '@/components/ui/carousel';
 import Autoplay from 'embla-carousel-autoplay';
 import { cn } from '@/lib/utils';
+import { BIRTHDAY_FLAG_KEY, shouldShowBirthday } from '@/lib/birthdayVisibility';
 
 interface Birthday {
   id: string;
@@ -22,14 +23,29 @@ const BirthdayCard = () => {
   const [isToday, setIsToday] = useState(false);
   const [api, setApi] = useState<CarouselApi>();
   const [current, setCurrent] = useState(0);
-  const [disabled, setDisabled] = useState(false);
+  const [disabled, setDisabled] = useState(true);
 
   useEffect(() => {
-    (async () => {
-      // Site admin can hide this card per work area / division
-      if (await isHiddenForCurrentUser('birthday')) { setDisabled(true); return; }
-      fetchBirthdays();
-    })();
+    let active = true;
+    const refreshVisibility = async () => {
+      const [setting, hiddenForArea] = await Promise.all([
+        supabase.from('app_settings').select('setting_value')
+          .eq('setting_key', BIRTHDAY_FLAG_KEY).maybeSingle(),
+        isHiddenForCurrentUser('birthday')
+      ]);
+      if (!active) return;
+      // Do not display a disabled card when its setting cannot be loaded.
+      if (setting.error) { setDisabled(true); return; }
+      const visible = shouldShowBirthday(setting.data?.setting_value, hiddenForArea);
+      setDisabled(!visible);
+      if (visible) fetchBirthdays();
+    };
+    void refreshVisibility();
+    window.addEventListener('birthday-visibility-changed', refreshVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('birthday-visibility-changed', refreshVisibility);
+    };
   }, []);
 
 

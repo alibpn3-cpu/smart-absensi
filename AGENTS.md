@@ -6,3 +6,4 @@
 - Correction requests (`attendance_correction_requests`) are never deleted; closing one sets it to rejected with an automatic reviewer note. Why: attendance data is append-only and the employee must see the outcome.
 - Scheduled edge functions that send messages are publicly reachable, so each must be safe to call repeatedly (resend guard based on stored state) and return counts only. Why: no shared secret exists between pg_cron and the functions.
 - Edge functions that only one function needs keep their code in that function's folder; cron schedules for them are created with data SQL, not migrations. Why: the URL and key are project-specific.
+- Birthday visibility combines an app_settings master flag with existing per-area restrictions through a tested pure helper; missing flags preserve existing visibility. Why: rollout must not override site preferences or hide cards on older installations.

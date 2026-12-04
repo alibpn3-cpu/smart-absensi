@@ -5,7 +5,8 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
-import { Flag, Star, LogIn, Code, FlaskConical, Users, CalendarDays, FileText } from 'lucide-react';
+import { Flag, Star, LogIn, Code, FlaskConical, Users, CalendarDays, FileText, Cake } from 'lucide-react';
+import { BIRTHDAY_FLAG_KEY, isBirthdayEnabled } from '@/lib/birthdayVisibility';
 
 interface FeatureFlag {
   key: string;
@@ -17,6 +18,13 @@ interface FeatureFlag {
 
 const FeatureFlagSettings = () => {
   const [flags, setFlags] = useState<FeatureFlag[]>([
+    {
+      key: BIRTHDAY_FLAG_KEY,
+      label: 'Birthday Card',
+      description: 'Tampilkan kartu ulang tahun; tetap mengikuti pengaturan per area dan divisi',
+      icon: <Cake className="h-4 w-4" />,
+      value: true
+    },
     {
       key: 'score_feature_enabled',
       label: 'Fitur Star Score',
@@ -76,7 +84,7 @@ const FeatureFlagSettings = () => {
       const { data, error } = await supabase
         .from('app_settings')
         .select('setting_key, setting_value')
-        .in('setting_key', ['score_feature_enabled', 'login_required', 'beta_mode_enabled', 'attendance_status_list_enabled', 'leave_request_enabled', 'permission_request_enabled']);
+        .in('setting_key', [BIRTHDAY_FLAG_KEY, 'score_feature_enabled', 'login_required', 'beta_mode_enabled', 'attendance_status_list_enabled', 'leave_request_enabled', 'permission_request_enabled']);
 
       if (error) throw error;
 
@@ -84,7 +92,9 @@ const FeatureFlagSettings = () => {
         const dbValue = data?.find(d => d.setting_key === flag.key);
         return {
           ...flag,
-          value: dbValue?.setting_value === 'true'
+          value: flag.key === BIRTHDAY_FLAG_KEY
+            ? isBirthdayEnabled(dbValue?.setting_value)
+            : dbValue?.setting_value === 'true'
         };
       }));
     } catch (error) {
@@ -116,6 +126,15 @@ const FeatureFlagSettings = () => {
     setIsSaving(true);
     try {
       for (const flag of flags) {
+        if (flag.key === BIRTHDAY_FLAG_KEY) {
+          const { error } = await supabase.from('app_settings').upsert({
+            setting_key: flag.key,
+            setting_value: flag.value.toString(),
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'setting_key' });
+          if (error) throw error;
+          continue;
+        }
         const { error } = await supabase
           .from('app_settings')
           .update({ 
@@ -127,6 +146,7 @@ const FeatureFlagSettings = () => {
         if (error) throw error;
       }
 
+      window.dispatchEvent(new Event('birthday-visibility-changed'));
       toast.success('Feature flags berhasil disimpan');
     } catch (error) {
       console.error('Error saving feature flags:', error);
