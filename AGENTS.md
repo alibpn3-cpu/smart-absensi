@@ -7,3 +7,5 @@
 - Scheduled edge functions that send messages are publicly reachable, so each must be safe to call repeatedly (resend guard based on stored state) and return counts only. Why: no shared secret exists between pg_cron and the functions.
 - Edge functions that only one function needs keep their code in that function's folder; cron schedules for them are created with data SQL, not migrations. Why: the URL and key are project-specific.
 - Birthday visibility combines an app_settings master flag with existing per-area restrictions through a tested pure helper; missing flags preserve existing visibility. Why: rollout must not override site preferences or hide cards on older installations.
+
+- Keep the pre-React recovery guard inline and dependency-free, signal readiness only after React commits, and test the actual guard with a VM harness; failed module imports must not disable recovery.

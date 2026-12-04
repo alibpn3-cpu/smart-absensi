@@ -38,7 +38,7 @@
 </head>
 
   <body>
-    <div id="root">
+    <div id="root"></div>
       <div id="boot-screen" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,sans-serif;background:#0b1220;color:#e5e7eb;">
         <p id="boot-text" style="margin:0;font-size:15px;">Memuat Digital Presensi…</p>
         <div id="boot-actions" style="display:none;gap:8px;flex-wrap:wrap;justify-content:center;">
@@ -46,47 +46,115 @@
           <button type="button" onclick="window.__dpRepair()" style="padding:10px 18px;border-radius:8px;border:1px solid #475569;background:transparent;color:#e5e7eb;font-size:14px;">Perbaiki &amp; Muat Ulang</button>
         </div>
       </div>
-    </div>
     <script>
-      // Boot guard: never leave a blank white page when the app files fail to load.
-      // Login data (localStorage) is never touched here.
+      // Independent of the module graph: even a failed import leaves a recovery screen.
+      // Never clear login data; never remove the offline shell while offline.
       (function () {
-        var KEY = 'dp_boot_recover';
+        var KEY = 'dp_boot_recover', LOG = 'dp_boot_diagnostics';
+        var repairing = false, recovering = false, sent = 0, reporting = false;
+        function showFail(msg) {
+          var screen = document.getElementById('boot-screen');
+          var t = document.getElementById('boot-text'), a = document.getElementById('boot-actions');
+          if (!screen || !t || !a) return;
+          screen.style.display = 'flex';
+          t.textContent = msg;
+          a.style.display = 'flex';
+        }
+        function report(kind) {
+          // Deliberately omit exception text, query strings, session data and form values.
+          var row = {
+            issue_type: 'app_crash', error_message: 'Root guard: ' + kind,
+            user_agent: navigator.userAgent, platform: navigator.platform,
+            screen_width: window.innerWidth, screen_height: window.innerHeight,
+            user_notes: 'Halaman: ' + location.pathname + ' · online: ' + navigator.onLine
+          };
+          try { localStorage.setItem(LOG, JSON.stringify(row)); } catch (e) {}
+          flush();
+        }
+        function flush() {
+          if (navigator.onLine === false || reporting || sent >= 5 || !window.fetch) return;
+          var raw;
+          try { raw = localStorage.getItem(LOG); } catch (e) { return; }
+          if (!raw) return;
+          var row;
+          try { row = JSON.parse(raw); } catch (e) { return; }
+          // Only submit fields created by this guard, never arbitrary stored JSON.
+          if (!row || row.issue_type !== 'app_crash' || typeof row.error_message !== 'string' || row.error_message.indexOf('Root guard: ') !== 0) return;
+          reporting = true;
+          sent += 1;
+          window.fetch('https://spqakoyhyziuxfgdkgpm.supabase.co/rest/v1/debug_logs', {
+            method: 'POST', keepalive: true,
+            headers: { 'Content-Type': 'application/json', apikey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwcWFrb3loeXppdXhmZ2RrZ3BtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTcwMTE2MzAsImV4cCI6MjA3MjU4NzYzMH0.sLfUaH_DgoRcZzONOA-30RstLdIS-UMM24E3GkUHFyY', Authorization: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwcWFrb3loeXppdXhmZ2RrZ3BtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTcwMTE2MzAsImV4cCI6MjA3MjU4NzYzMH0.sLfUaH_DgoRcZzONOA-30RstLdIS-UMM24E3GkUHFyY', Prefer: 'return=minimal' },
+            body: JSON.stringify({ issue_type: 'app_crash', error_message: row.error_message.slice(0, 100), user_agent: navigator.userAgent, platform: navigator.platform, screen_width: window.innerWidth, screen_height: window.innerHeight, user_notes: 'Root guard · halaman: ' + location.pathname })
+          }).then(function (response) {
+            if (response.ok) {
+              try { if (localStorage.getItem(LOG) === raw) localStorage.removeItem(LOG); } catch (e) {}
+            }
+          }).catch(function () {}).then(function () { reporting = false; });
+        }
         function wipeAndReload() {
+          if (navigator.onLine === false) {
+            showFail('Tidak ada koneksi internet. Cache offline dan login tetap disimpan. Sambungkan internet lalu muat ulang.');
+            return;
+          }
+          if (repairing) return;
+          repairing = true;
+          showFail('Memperbaiki aplikasi… Data login tetap disimpan.');
           var jobs = [];
           try {
             if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
             if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
           } catch (e) {}
-          Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+          // A stuck browser cache API must not leave recovery stuck indefinitely.
+          Promise.race([Promise.all(jobs).catch(function () {}), new Promise(function (resolve) { setTimeout(resolve, 3000); })]).then(function () { location.reload(); });
         }
-        function showFail(msg) {
-          var t = document.getElementById('boot-text'), a = document.getElementById('boot-actions');
-          if (!t || !a) return;
-          t.textContent = msg;
-          a.style.display = 'flex';
-        }
-        // Offline: keep the saved copy of the app (needed for offline clock in/out), only tell the user.
         function recover() {
           if (navigator.onLine === false) { showFail('Tidak ada koneksi internet. Periksa jaringan lalu muat ulang.'); return; }
-          var tried = false;
+          if (recovering) return;
+          recovering = true;
+          var tried = true;
           try { tried = !!sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, '1'); } catch (e) {}
+          // Storage unavailable: no automatic reload, avoiding an unbounded reload loop.
           if (tried) { showFail('Aplikasi gagal dimuat. Periksa jaringan lalu muat ulang.'); return; }
           wipeAndReload();
         }
         window.__dpRepair = wipeAndReload;
+        window.__dpMarkReady = function () {
+          window.__dpBooted = true;
+          var screen = document.getElementById('boot-screen');
+          if (screen) screen.style.display = 'none';
+          try { sessionStorage.removeItem(KEY); } catch (e) {}
+          flush();
+        };
         window.addEventListener('error', function (e) {
           var el = e && e.target;
-          if (window.__dpBooted || !el || el.tagName !== 'SCRIPT' || !el.src) return;
-          if (el.src.indexOf(location.origin) === 0) recover();
+          if (el && el.tagName === 'SCRIPT' && el.src && el.src.indexOf(location.origin + '/') === 0) {
+            report('script_load');
+            if (!window.__dpBooted) recover();
+            return;
+          }
+          if (!e || !e.message) return;
+          report('runtime_error');
+          if (!window.__dpBooted) showFail('Aplikasi gagal dimuat. Coba muat ulang atau perbaiki aplikasi.');
         }, true);
+        window.addEventListener('unhandledrejection', function () {
+          report('unhandled_rejection');
+          // Background network failures after startup should not block attendance.
+          if (!window.__dpBooted) showFail('Aplikasi gagal dimuat. Periksa jaringan lalu muat ulang.');
+        });
         window.addEventListener('vite:preloadError', function (e) {
           if (e && e.preventDefault) e.preventDefault();
+          report('chunk_load');
           recover();
         });
+        window.addEventListener('online', flush);
         setTimeout(function () {
-          if (!window.__dpBooted) showFail('Aplikasi lama dimuat. Jaringan mungkin lambat — tunggu sebentar atau muat ulang.');
-        }, 15000);
+          if (!window.__dpBooted) {
+            report('boot_timeout');
+            showFail('Aplikasi lama dimuat. Jaringan mungkin lambat — tunggu sebentar atau muat ulang.');
+          }
+        }, 8000);
+        flush();
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

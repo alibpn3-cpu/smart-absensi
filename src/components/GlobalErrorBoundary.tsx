@@ -13,6 +13,7 @@ class GlobalErrorBoundary extends React.Component<{ children: React.ReactNode },
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
+    (window as Window & { __dpMarkReady?: () => void }).__dpMarkReady?.();
     console.error('App crash:', error, info?.componentStack);
     // Best effort: record the crash so admins can see the cause in Debug Logs.
     try {
@@ -40,6 +41,7 @@ class GlobalErrorBoundary extends React.Component<{ children: React.ReactNode },
   }
 
   repair = async () => {
+    if (navigator.onLine === false) return;
     this.setState({ repairing: true });
     try {
       if ('caches' in window) {
